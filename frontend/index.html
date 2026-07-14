@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EONET Global Event Monitor</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <!-- Leaflet MarkerCluster CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com">
+  </script>
+
+  <!-- Custom styles (loaded after Tailwind to allow overrides) -->
+  <link rel="stylesheet" href="css/style.css" />
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
+  </script>
+  <!-- Leaflet MarkerCluster -->
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js">
+  </script>
+  <!-- Leaflet.heat -->
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js">
+  </script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js">
+  </script>
+
+  <!-- Font Awesome for icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen overflow-hidden">
+
+  <!-- ========== Loading Spinner ========== -->
+  <div id="loading-spinner" class="hidden fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-sm">
+    <div class="spinner"></div>
+  </div>
+
+  <!-- ========== Error Toast ========== -->
+  <div id="error-toast" class="hidden fixed top-4 right-4 z-[9998] max-w-md bg-red-900/90 border border-red-500 rounded-lg p-4 shadow-xl backdrop-blur">
+    <div class="flex items-start gap-3">
+      <i class="fas fa-exclamation-triangle text-red-400 mt-1"></i>
+      <div class="flex-1">
+        <p class="font-semibold text-red-200">Error</p>
+        <p class="error-message text-sm text-red-300 mt-1"></p>
+        <button class="retry-btn mt-2 text-sm text-red-200 underline hover:text-white">Retry</button>
+      </div>
+      <button onclick="this.closest('#error-toast').classList.add('hidden')" class="text-red-400 hover:text-white">
+        <i class="fas fa-times"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- ========== Navbar ========== -->
+  <nav class="bg-gray-800/80 backdrop-blur-md border-b border-gray-700 px-4 py-2 flex items-center justify-between z-50 relative">
+    <div class="flex items-center gap-3">
+      <i class="fas fa-globe-americas text-emerald-400 text-xl"></i>
+      <h1 class="text-lg font-bold tracking-tight">
+        <span class="text-emerald-400">EONET</span>
+        <span class="text-gray-300">Global Event Monitor</span>
+      </h1>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <!-- View Toggle Buttons -->
+      <div class="view-toggle flex bg-gray-700 rounded-lg p-0.5">
+        <button id="view-map-btn" class="view-btn px-3 py-1.5 text-sm rounded-md transition-colors" title="Map View">
+          <i class="fas fa-map-marked-alt"></i>
+          <span class="hidden sm:inline ml-1">Map</span>
+        </button>
+        <button id="view-dashboard-btn" class="view-btn px-3 py-1.5 text-sm rounded-md transition-colors" title="Dashboard View">
+          <i class="fas fa-chart-bar"></i>
+          <span class="hidden sm:inline ml-1">Dashboard</span>
+        </button>
+        <button id="view-split-btn" class="view-btn px-3 py-1.5 text-sm rounded-md transition-colors" title="Split View">
+          <i class="fas fa-columns"></i>
+          <span class="hidden sm:inline ml-1">Split</span>
+        </button>
+      </div>
+
+      <!-- Last Updated -->
+      <span id="last-updated" class="text-xs text-gray-500 hidden md:inline ml-2"></span>
+    </div>
+  </nav>
+
+  <!-- ========== Main App Container ========== -->
+  <div id="app" class="view-map flex h-[calc(100vh-52px)] relative">
+
+    <!-- ========== Sidebar (Filters) ========== -->
+    <aside id="sidebar" class="sidebar bg-gray-800/90 backdrop-blur-md border-r border-gray-700 overflow-y-auto flex-shrink-0 z-40">
+      <div class="p-3 space-y-4">
+        <!-- Sidebar Header -->
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-gray-300 uppercase tracking-wider">Filters</h2>
+          <button id="sidebar-toggle" class="text-gray-500 hover:text-white text-lg leading-none">&times;</button>
+        </div>
+
+        <!-- Search -->
+        <div>
+          <label class="block text-xs text-gray-400 mb-1">Search Events</label>
+          <input type="text" id="search-input" placeholder="Search by title, category..." class="w-full bg-gray-700 border border-gray-600 rounded px-2 py-1.5 text-sm text-gray-100 placeholder-gray-500 focus:outline-none focus:border-emerald-500" />
+        </div>
+
+        <!-- Days Slider -->
+        <div>
+          <label class="block text-xs text-gray-400 mb-1" id="days-label">Last 7 days</label>
+          <input type="range" id="days-slider" min="1" max="30" step="1" class="w-full accent-emerald-500" />
+          <div class="flex justify-between text-xs text-gray-500 mt-0.5">
+            <span>1 day</span>
+            <span>30 days</span>
+          </div>
+        </div>
+
+        <!-- Status Toggle -->
+        <div class="flex items-center justify-between">
+          <label class="text-xs text-gray-400">Show closed events</label>
+          <label class="toggle-switch">
+            <input type="checkbox" id="status-toggle" />
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <!-- Category Filters -->
+        <div>
+          <label class="block text-xs text-gray-400 mb-2">Categories</label>
+          <div id="category-filters" class="space-y-1.5">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- Overlay Toggles -->
+        <div>
+          <label class="block text-xs text-gray-400 mb-2">Overlays</label>
+          <div class="space-y-2">
+            <label class="flex items-center gap-2 text-sm cursor-pointer">
+              <input type="checkbox" id="heatmap-toggle" class="accent-emerald-500" />
+              <span>Heatmap</span>
+            </label>
+            <label class="flex items-center gap-2 text-sm cursor-pointer">
+              <input type="checkbox" id="satellite-toggle" class="accent-emerald-500" />
+              <span>Satellite (NASA GIBS)</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Near Me -->
+        <div>
+          <button id="nearme-btn" class="w-full bg-blue-600 hover:bg-blue-700 text-white text-sm py-2 px-3 rounded-lg transition-colors flex items-center justify-center gap-2">
+            <i class="fas fa-location-dot"></i>
+            Near Me
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ========== Map Container ========== -->
+    <div id="map-container" class="flex-1 relative">
+      <div id="leaflet-map" class="w-full h-full"></div>
+    </div>
+
+    <!-- ========== Dashboard Container ========== -->
+    <div id="dashboard-container" class="hidden flex-1 overflow-y-auto p-4 space-y-4">
+      <!-- Metric Cards -->
+      <div id="metric-cards" class="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <!-- Populated by dashboard.js -->
+      </div>
+
+      <!-- Charts Row -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="chart-card">
+          <h3 class="section-title">Events by Category</h3>
+          <div class="chart-wrapper">
+            <canvas id="chart-bar"></canvas>
+          </div>
+        </div>
+        <div class="chart-card">
+          <h3 class="section-title">Events Timeline</h3>
+          <div class="chart-wrapper">
+            <canvas id="chart-line"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Data Table -->
+      <div id="data-table" class="bg-gray-800/50 rounded-lg border border-gray-700 overflow-hidden">
+        <!-- Populated by dashboard.js -->
+      </div>
+
+      <!-- Alerts Section -->
+      <div id="alerts-section" class="bg-gray-800/50 rounded-lg border border-gray-700 p-4">
+        <!-- Populated by dashboard.js -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== Main App Script (ES Module) ========== -->
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
